@@ -1,0 +1,60 @@
+name: Deploy React App
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      # The React app has its own package.json, so install inside client/
+      - name: Install dependencies
+        run: npm ci --prefix client
+
+      - name: Build React App
+        run: npm run build --prefix client
+        env:
+          # GitHub Pages serves the site at /<repo-name>/
+          BASE_PATH: /${{ github.event.repository.name }}/
+          # Set this repository variable to the deployed API, e.g. https://lab-7-uciq.onrender.com
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Build
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./client/dist
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
